@@ -6,6 +6,7 @@ import { ArrowLeft, FileText } from "lucide-react";
 import { AnimatedSection } from "@/components/ui/animated-section";
 import { getPaperById } from "@/lib/supabase/queries";
 import { PdfViewer } from "@/components/papers/pdf-viewer";
+import { getGlobalPaperFilename } from "@/lib/paper-filenames";
 
 export const dynamic = "force-dynamic";
 
@@ -218,8 +219,10 @@ export default async function PaperDetailsPage({
         className="overflow-hidden rounded-3xl border border-palette-green/20 bg-white/80 p-2 shadow-xl dark:border-palette-gold/20 dark:bg-palette-green/35 sm:p-3"
       >
         <PdfViewer
+          key={paper.id}
           src={`/api/papers/${paper.id}/pdf`}
           title={paper.title}
+          shareFilename={getGlobalPaperFilename(paper)}
         />
       </AnimatedSection>
     </div>

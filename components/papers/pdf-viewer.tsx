@@ -23,6 +23,7 @@ type PdfPage = {
 type PdfDocument = {
   numPages: number;
   getPage: (pageNumber: number) => Promise<PdfPage>;
+  getData: () => Promise<Uint8Array<ArrayBuffer>>;
 };
 type PdfLoadingTask = {
   promise: Promise<PdfDocument>;
@@ -77,7 +78,7 @@ function loadPdfJs(): Promise<PdfJsModule> {
   return pending;
 }
 
-export function PdfViewer({ src, title }: { src: string; title: string }) {
+export function PdfViewer({ src, title, shareFilename }: { src: string; title: string; shareFilename: string | null }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
@@ -90,6 +91,8 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [textLayerStatus, setTextLayerStatus] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const [shareFeedback, setShareFeedback] = useState<"copied" | "error" | null>(null);
+  const [shareFile, setShareFile] = useState<File | null | undefined>(undefined);
+  const preparingShareFile = Boolean(shareFilename) && shareFile === undefined;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -113,6 +116,20 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
     setPageNumber(1);
     setZoom(1);
     setPageSize(null);
+
+    const supportsFileSharing = shareFilename && typeof navigator.share === "function" &&
+      navigator.canShare?.({ files: [new File([], shareFilename, { type: "application/pdf" })] });
+    setShareFile(supportsFileSharing ? undefined : null);
+
+    async function prepareShareFile(pdf: PdfDocument, filename: string) {
+      try {
+        // Use the viewer's bytes so the Share click can open the native sheet immediately.
+        const file = new File([await pdf.getData()], filename, { type: "application/pdf" });
+        if (!cancelled) setShareFile(navigator.canShare({ files: [file] }) ? file : null);
+      } catch {
+        if (!cancelled) setShareFile(null);
+      }
+    }
 
     const loadPdf = async () => {
       try {
@@ -153,6 +170,7 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
         documentRef.current = pdf;
         setPageCount(pdf.numPages);
         setStatus("ready");
+        if (supportsFileSharing) void prepareShareFile(pdf, shareFilename);
       } catch {
         if (!cancelled) setStatus("error");
       }
@@ -164,7 +182,7 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
       documentRef.current = null;
       if (loadingTask) void loadingTask.destroy();
     };
-  }, [src]);
+  }, [src, shareFilename]);
 
   useEffect(() => {
     const pdf = documentRef.current;
@@ -258,13 +276,14 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
   }
 
   async function handleShare() {
-    // Share the paper's website page, never the underlying Supabase PDF URL.
     const url = `${window.location.origin}${window.location.pathname}`;
     setShareFeedback(null);
 
     if (navigator.share) {
       try {
-        await navigator.share({ title, text: `View this question paper on DU PYQ Hub: ${title}`, url });
+        await navigator.share(shareFile
+          ? { title: shareFile.name, files: [shareFile] }
+          : { title, text: `View this question paper on DU PYQ Hub: ${title}`, url });
         posthog.capture("paper_shared", { method: "native" });
         return;
       } catch (error) {
@@ -353,10 +372,11 @@ export function PdfViewer({ src, title }: { src: string; title: string }) {
             type="button"
             onClick={() => void handleShare()}
             aria-label={`Share ${title}`}
-            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-palette-green/20 bg-white px-3 py-2 text-sm font-semibold text-palette-deep transition hover:bg-palette-gold/20 dark:border-palette-gold/30 dark:bg-palette-green dark:text-palette-cream"
+            disabled={preparingShareFile}
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-palette-green/20 bg-white px-3 py-2 text-sm font-semibold text-palette-deep transition hover:bg-palette-gold/20 disabled:opacity-50 dark:border-palette-gold/30 dark:bg-palette-green dark:text-palette-cream"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
-            <span>{shareFeedback === "copied" ? "Link copied!" : "Share Paper"}</span>
+            <span>{shareFeedback === "copied" ? "Link copied!" : preparingShareFile ? "Preparing PDF…" : "Share Paper"}</span>
           </button>
         </div>
       </div>

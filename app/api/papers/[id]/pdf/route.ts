@@ -1,26 +1,12 @@
 import { SeverityNumber } from "@opentelemetry/api-logs";
 import { posthogAppLogger, posthogLogProvider } from "@/instrumentation";
+import { getPaperDownloadFilename } from "@/lib/paper-filenames";
 import {
   getPaperById,
   getPaperPdfUrlById,
 } from "@/lib/supabase/queries";
 
 export const dynamic = "force-dynamic";
-
-function safeFilenamePart(value: unknown): string {
-  return String(value ?? "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 60);
-}
-
-function shortCourseName(courseName: string | undefined): string {
-  if (!courseName) return "DU";
-  if (/life\s*sciences?/i.test(courseName)) return "LS";
-  return courseName;
-}
 
 export async function GET(
   request: Request,
@@ -74,26 +60,7 @@ export async function GET(
     return new Response("PDF could not be loaded", { status: 502 });
   }
 
-  const filename = paperData
-    ? [
-        shortCourseName(paperData.course?.name),
-        paperData.semester?.number != null
-          ? `Sem${paperData.semester.number}`
-          : null,
-        paperData.paper.source_subject_label ||
-          paperData.subject?.name ||
-          paperData.paper.title,
-        paperData.paper.category,
-        paperData.paper.year,
-        paperData.paper.sequence_number != null
-          ? `P${paperData.paper.sequence_number}`
-          : null,
-        "DUPYQHUB",
-      ]
-        .map(safeFilenamePart)
-        .filter(Boolean)
-        .join("_") + ".pdf"
-    : "paper.pdf";
+  const filename = paperData ? getPaperDownloadFilename(paperData) : "paper.pdf";
 
   const responseHeaders = new Headers({
     "Content-Type": "application/pdf",
