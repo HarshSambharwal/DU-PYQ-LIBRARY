@@ -1,3 +1,4 @@
+import { isGlobalBrowseCategory } from "@/lib/browse-categories";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 export type Course = { id: number; name: string };
@@ -101,6 +102,8 @@ export async function getPapers(params: {
 }): Promise<BrowseResult> {
   const supabase = getSupabaseClient();
   const search = params.search?.trim();
+  const browseFilter = BROWSE_FILTERS.find((item) => item.value === params.browseFilter);
+  const globalCategory = isGlobalBrowseCategory(browseFilter?.category ?? params.category);
 
   if (!supabase) {
     return {
@@ -125,7 +128,7 @@ export async function getPapers(params: {
   }
 
   let semesterIdsForCourse: number[] | undefined;
-  if (params.courseId) {
+  if (!globalCategory && params.courseId) {
     const { data } = await supabase
       .from("semester")
       .select("id")
@@ -145,7 +148,6 @@ export async function getPapers(params: {
     .from("papers")
     .select("id,title,sequence_number,year,pdf_url,subject_id,semester_id,category,source_subject_label");
 
-  const browseFilter = BROWSE_FILTERS.find((item) => item.value === params.browseFilter);
   let browseSubjectIds: number[] = [];
   if (browseFilter && "subjectName" in browseFilter) {
     const { data } = await supabase
@@ -166,7 +168,7 @@ export async function getPapers(params: {
   }
 
   if (search) query = query.ilike("title", `%${search}%`);
-  if (params.semesterId) query = query.eq("semester_id", params.semesterId);
+  if (!globalCategory && params.semesterId) query = query.eq("semester_id", params.semesterId);
   if (params.subjectId) query = query.eq("subject_id", params.subjectId);
   if (browseFilter && "subjectName" in browseFilter) {
     const branches: string[] = [];
@@ -184,8 +186,6 @@ export async function getPapers(params: {
       }
     }
     query = query.or(branches.join(","));
-  } else if (browseFilter?.value === "ge") {
-    query = query.or('category.eq.GE,source_subject_label.eq.GE,source_subject_label.eq."Generic Elective"');
   } else if (browseFilter) {
     query = query.eq("category", browseFilter.category);
   } else if (params.category === "DSC") {

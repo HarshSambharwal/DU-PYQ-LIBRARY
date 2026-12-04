@@ -4,6 +4,8 @@ import { ArrowUpRight } from "lucide-react";
 import { AnimatedSection } from "@/components/ui/animated-section";
 import { BrowseFilters } from "@/components/papers/browse-filters";
 import { PaperCard } from "@/components/papers/paper-card";
+import { isGlobalBrowseCategory } from "@/lib/browse-categories";
+import { filterBrowsePapersByName } from "@/lib/browse-paper-names";
 import { BROWSE_FILTERS, getBrowseFilters, getPapers } from "@/lib/supabase/queries";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +32,7 @@ type BrowseSearchParams = {
   course?: string;
   semester?: string;
   filter?: string;
+  paper?: string | string[];
 };
 
 export default async function BrowsePage({
@@ -57,7 +60,12 @@ export default async function BrowsePage({
   ]);
 
   const { courses, semesters, filters } = browseFilters;
-  const { papers, paperCount, semesterMap } = browseResult;
+  const paperNames = isGlobalBrowseCategory(selectedFilter?.category)
+    ? filterBrowsePapersByName(browseResult.papers, resolvedSearchParams.paper)
+    : null;
+  const papers = paperNames?.papers ?? browseResult.papers;
+  const paperCount = paperNames ? paperNames.papers.length : browseResult.paperCount;
+  const { semesterMap } = browseResult;
   const hasActiveSearch = Boolean(
     resolvedSearchParams.course ||
       resolvedSearchParams.semester ||
@@ -96,6 +104,8 @@ export default async function BrowsePage({
           courses={courses}
           semesters={semesters}
           filters={filters}
+          paperNames={paperNames?.options}
+          selectedPaperName={paperNames?.selectedValue}
         />
       </AnimatedSection>
 
