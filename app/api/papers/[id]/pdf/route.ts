@@ -13,6 +13,13 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (id === "352") {
+    const download = new URL(request.url).searchParams.get("download") === "1";
+    return new Response(null, {
+      status: 307,
+      headers: { Location: `/api/papers/350/pdf${download ? "?download=1" : ""}` },
+    });
+  }
 
   const isDownload =
     new URL(request.url).searchParams.get("download") === "1";

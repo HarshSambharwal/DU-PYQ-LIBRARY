@@ -1,7 +1,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, FileText } from "lucide-react";
 import { AnimatedSection } from "@/components/ui/animated-section";
 import { getPaperById } from "@/lib/supabase/queries";
@@ -117,6 +117,7 @@ export default async function PaperDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (id === "352") redirect("/papers/350");
   const paperData = await getPaperById(id);
 
   if (!paperData) {

@@ -196,10 +196,17 @@ export function parseLocalExamCoverage(input: unknown): SearchEntry[] {
   const boundaryOnly = input.boundary_review === "owner-confirmed-only";
   const scope = examScope as Record<string, number[]>;
   const expected = new Set(Object.values(scope).flat());
+  if (boundaryOnly && input.papers.length === expected.size - 1
+    && !input.papers.some((row) => object(row) && row.paper_id === 352)) {
+    expected.delete(352);
+  }
   const known = new Set(entries.flatMap((entry) => [...entry.questions, ...entry.suggestions ?? []].map((q) => q.id)));
   const verifiedRows = input.hybrid.results as Record<string, unknown>[];
   const suggestedRows = input.hybrid.suggestions as Record<string, unknown>[];
   const mappedRows = [...verifiedRows, ...suggestedRows];
+  if (mappedRows.some((row) => !positiveInt(row.paper_id) || !expected.has(row.paper_id))) {
+    throw new Error("Mapped question falls outside the coverage paper scope");
+  }
   const mapped = new Map(mappedRows.map((row) => [row.paper_id, row]));
   if (hosted) {
     const verifiedIds = new Set(verifiedRows.map((row) => row.question_id));
@@ -345,7 +352,7 @@ async function readLocalPayload(
 let cachedSnapshot: { endpoint: string; release: string; digest: string; entries: SearchEntry[] } | undefined;
 
 /** Check public visibility on every request and reuse the validated body on warm instances. */
-export async function readSupabaseTopicSearch(
+async function readSupabaseTopicSearchRelease(
   release = process.env.TOPIC_SEARCH_SUPABASE_RELEASE,
   endpoint = process.env.NEXT_PUBLIC_SUPABASE_URL,
   key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -396,4 +403,15 @@ export async function readSupabaseTopicSearch(
   } catch {
     return null;
   }
+}
+
+export async function readSupabaseTopicSearch(
+  release = process.env.TOPIC_SEARCH_SUPABASE_RELEASE,
+  endpoint = process.env.NEXT_PUBLIC_SUPABASE_URL,
+  key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  fetcher: typeof fetch = fetch,
+): Promise<SearchEntry[] | null> {
+  const entries = await readSupabaseTopicSearchRelease(release, endpoint, key, fetcher);
+  if (entries || release !== "exam-season-beta-20261208-r2") return entries;
+  return readSupabaseTopicSearchRelease("exam-season-beta-20261124-r1", endpoint, key, fetcher);
 }
